@@ -4,7 +4,7 @@ Tags: click fraud, bot protection, google ads, meta ads, ad fraud
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.1
+Stable tag: 1.0.2
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -44,6 +44,9 @@ The visitor is let through (fail-open). Your site never goes down because of Ter
 No. Administrators and editors browsing their own site are never checked or counted.
 
 == Changelog ==
+
+= 1.0.2 =
+* Redirects now follow the destination chosen in your TernPass panel, including an optional gateway page that forwards real visitors to your main site while reviewers see your safe page.
 
 = 1.0.1 =
 * Script is loaded with wp_enqueue_script; server data is sanitized; safe page redirect uses wp_safe_redirect.

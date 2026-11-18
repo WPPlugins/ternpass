@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       TernPass
  * Description:       Reklam tıklamalarındaki botları ve sahte trafiği ayıklar; filtrelenen ziyaretçiyi güvenli sayfanıza yönlendirir.
- * Version:           1.0.1
+ * Version:           1.0.2
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            TernPass
@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('TERNPASS_VERSION', '1.0.1');
+define('TERNPASS_VERSION', '1.0.2');
 if (!defined('TERNPASS_ENDPOINT')) {
     define('TERNPASS_ENDPOINT', 'https://ternpass.com');
 }
@@ -263,10 +263,20 @@ add_action('template_redirect', function () {
     $data = json_decode(wp_remote_retrieve_body($response), true);
     $action = is_array($data) && isset($data['action']) ? $data['action'] : null;
 
-    if ($action === 'safe_page' && !empty($data['redirectUrl']) && is_string($data['redirectUrl'])
+    // Sunucu bir hedef verdiyse oraya yönlendir. İki durum: filtrelenen (bot/denetçi)
+    // trafik → güvenli sayfa; köprü modunda gerçek ziyaretçi → asıl sayfa (money page).
+    // Hedef TernPass sunucusunun doğruladığı adrestir; açık yönlendirme korumasını
+    // sürdürmek için wp_safe_redirect'in izinli host listesine yalnızca bu hedefin
+    // alan adını ekliyoruz (güvenli sayfa ternpass.com'da, asıl sayfa başka alan adında olabilir).
+    if (!empty($data['redirectUrl']) && is_string($data['redirectUrl'])
         && strpos($data['redirectUrl'], 'https://') === 0) {
-        // Güvenli sayfa TernPass sunucusunda; yalnızca o adrese yönlendirmeye izin verilir.
-        add_filter('allowed_redirect_hosts', 'ternpass_allowed_redirect_hosts');
+        $redirect_host = wp_parse_url($data['redirectUrl'], PHP_URL_HOST);
+        if ($redirect_host) {
+            add_filter('allowed_redirect_hosts', function ($hosts) use ($redirect_host) {
+                $hosts[] = $redirect_host;
+                return $hosts;
+            });
+        }
         wp_safe_redirect(esc_url_raw($data['redirectUrl']), 302, 'TernPass');
         exit;
     }
@@ -279,18 +289,6 @@ add_action('template_redirect', function () {
         exit;
     }
 }, 0);
-
-/* -------------------------------------------------------------------------
- * JS modu: gizli anahtar yoksa sayfaya TernPass kodu eklenir
- * ---------------------------------------------------------------------- */
-
-function ternpass_allowed_redirect_hosts($hosts) {
-    $host = wp_parse_url(TERNPASS_ENDPOINT, PHP_URL_HOST);
-    if ($host) {
-        $hosts[] = $host;
-    }
-    return $hosts;
-}
 
 /* -------------------------------------------------------------------------
  * JS modu: gizli anahtar yoksa sayfaya TernPass kodu eklenir
