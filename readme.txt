@@ -4,7 +4,7 @@ Tags: click fraud, bot protection, google ads, meta ads, ad fraud
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.2
+Stable tag: 1.0.3
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -25,7 +25,7 @@ A TernPass account is required: https://ternpass.com
 
 = External service =
 
-This plugin sends visit data to the TernPass service (https://ternpass.com) to decide whether a visit is genuine: the visitor's IP address (server mode only), user agent, accept-language header, referrer and the visited URL. IP addresses are not stored; only a salted hash is kept for 10 minutes for repeated-click detection. Terms: https://ternpass.com/kosullar — Privacy: https://ternpass.com/gizlilik
+This plugin sends visit data to the TernPass service (https://ternpass.com) to decide whether a visit is genuine: the visitor's IP address (server mode only), user agent, accept-language header, referrer and the visited URL. A salted hash of the IP is kept for 10 minutes for repeated-click detection. Each visit's IP address and verdict are also kept for 7 days so the site owner can see them in their TernPass dashboard, then deleted automatically. Terms: https://ternpass.com/kosullar — Privacy: https://ternpass.com/gizlilik
 
 == Installation ==
 
@@ -44,6 +44,9 @@ The visitor is let through (fail-open). Your site never goes down because of Ter
 No. Administrators and editors browsing their own site are never checked or counted.
 
 == Changelog ==
+
+= 1.0.3 =
+* Updated the External services section: each visit's IP address and verdict are now kept for 7 days so site owners can see them on the Visitors screen of their TernPass dashboard, then deleted automatically.
 
 = 1.0.2 =
 * Redirects now follow the destination chosen in your TernPass panel, including an optional gateway page that forwards real visitors to your main site while reviewers see your safe page.

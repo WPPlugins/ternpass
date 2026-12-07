@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       TernPass
  * Description:       Reklam tıklamalarındaki botları ve sahte trafiği ayıklar; filtrelenen ziyaretçiyi güvenli sayfanıza yönlendirir.
- * Version:           1.0.2
+ * Version:           1.0.3
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            TernPass
@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('TERNPASS_VERSION', '1.0.2');
+define('TERNPASS_VERSION', '1.0.3');
 if (!defined('TERNPASS_ENDPOINT')) {
     define('TERNPASS_ENDPOINT', 'https://ternpass.com');
 }
