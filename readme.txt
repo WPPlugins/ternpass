@@ -4,7 +4,7 @@ Tags: click fraud, bot protection, google ads, meta ads, ad fraud
 Requires at least: 6.3
 Tested up to: 7.1
 Requires PHP: 7.4
-Stable tag: 1.0.3
+Stable tag: 1.0.4
 License: GPLv2 or later
 License URI: https://www.gnu.org/licenses/gpl-2.0.html
 
@@ -43,7 +43,17 @@ The visitor is let through (fail-open). Your site never goes down because of Ter
 
 No. Administrators and editors browsing their own site are never checked or counted.
 
+= My site is behind a proxy or CDN. Is the visitor IP still correct? =
+
+Cloudflare and your server's own reverse proxy (nginx, Apache, LiteSpeed on the same machine or private network) are detected automatically. If your site sits behind another proxy or CDN with public IP addresses (for example Sucuri or a cloud load balancer), add its addresses to wp-config.php so the plugin can trust the forwarded IP:
+
+`define('TERNPASS_TRUSTED_PROXIES', '192.0.2.0/24,198.51.100.7');`
+
 == Changelog ==
+
+= 1.0.4 =
+* Security: the visitor IP can no longer be faked with forwarded headers. CF-Connecting-IP and X-Forwarded-For are only read when the request really comes through Cloudflare or your own server's proxy.
+* New: the TERNPASS_TRUSTED_PROXIES setting for sites behind another public proxy or CDN.
 
 = 1.0.3 =
 * Updated the External services section: each visit's IP address and verdict are now kept for 7 days so site owners can see them on the Visitors screen of their TernPass dashboard, then deleted automatically.

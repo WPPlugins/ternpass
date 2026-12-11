@@ -2,7 +2,7 @@
 /**
  * Plugin Name:       TernPass
  * Description:       Reklam tıklamalarındaki botları ve sahte trafiği ayıklar; filtrelenen ziyaretçiyi güvenli sayfanıza yönlendirir.
- * Version:           1.0.3
+ * Version:           1.0.4
  * Requires at least: 6.3
  * Requires PHP:      7.4
  * Author:            TernPass
@@ -16,7 +16,7 @@ if (!defined('ABSPATH')) {
     exit;
 }
 
-define('TERNPASS_VERSION', '1.0.3');
+define('TERNPASS_VERSION', '1.0.4');
 if (!defined('TERNPASS_ENDPOINT')) {
     define('TERNPASS_ENDPOINT', 'https://ternpass.com');
 }
@@ -184,19 +184,129 @@ function ternpass_should_check() {
  * Sunucu modu: sayfa üretilmeden önce karar
  * ---------------------------------------------------------------------- */
 
-function ternpass_client_ip() {
-    $headers = array('HTTP_CF_CONNECTING_IP', 'HTTP_X_REAL_IP', 'HTTP_X_FORWARDED_FOR', 'REMOTE_ADDR');
-    foreach ($headers as $header) {
-        if (empty($_SERVER[$header])) {
+/*
+ * Ziyaretçi IP'si. Başlıklar (CF-Connecting-IP, X-Forwarded-For, X-Real-IP) istemci
+ * tarafından da yazılabilir; yalnızca isteği bize ileten sunucu onları yazabilecek biriyse
+ * okunur. Aksi hâlde bir bot "CF-Connecting-IP: <temiz IP>" gönderip IP tabanlı filtreleri
+ * atlatırdı.
+ *   - Bağlantı bir Cloudflare adresinden geliyorsa: CF-Connecting-IP.
+ *   - Bağlantı sunucunun kendi ters vekilinden (özel/yerel adres) ya da güvenilir vekilden
+ *     geliyorsa: X-Forwarded-For sağdan sola okunur; vekil/Cloudflare adresleri atlanır.
+ *     Vekilin arkasında Cloudflare varsa (zincirin sonu Cloudflare) CF-Connecting-IP okunur.
+ *   - Diğer her durumda bağlantının kendi adresi (REMOTE_ADDR).
+ * Herkese açık IP'li başka bir vekil/CDN (ör. Sucuri, yük dengeleyici) arkasındaysanız
+ * adreslerini wp-config.php'de verin: define('TERNPASS_TRUSTED_PROXIES', '192.0.2.0/24,198.51.100.7');
+ */
+function ternpass_cloudflare_ranges() {
+    return array(
+        '173.245.48.0/20',
+        '103.21.244.0/22',
+        '103.22.200.0/22',
+        '103.31.4.0/22',
+        '141.101.64.0/18',
+        '108.162.192.0/18',
+        '190.93.240.0/20',
+        '188.114.96.0/20',
+        '197.234.240.0/22',
+        '198.41.128.0/17',
+        '162.158.0.0/15',
+        '104.16.0.0/13',
+        '104.24.0.0/14',
+        '172.64.0.0/13',
+        '131.0.72.0/22',
+        '2400:cb00::/32',
+        '2606:4700::/32',
+        '2803:f800::/32',
+        '2405:b500::/32',
+        '2405:8100::/32',
+        '2a06:98c0::/29',
+        '2c0f:f248::/32'
+    );
+}
+
+function ternpass_ip_in_ranges($ip, $ranges) {
+    if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+        return false;
+    }
+    $bin = inet_pton($ip);
+    foreach ($ranges as $range) {
+        $parts = array_map('trim', explode('/', trim((string) $range), 2));
+        if (filter_var($parts[0], FILTER_VALIDATE_IP) === false) {
             continue;
         }
-        $parts = explode(',', sanitize_text_field(wp_unslash($_SERVER[$header])));
-        $ip = trim($parts[0]);
-        if (filter_var($ip, FILTER_VALIDATE_IP)) {
-            return $ip;
+        $net = inet_pton($parts[0]);
+        $max = strlen($bin) * 8;
+        if (strlen($net) !== strlen($bin)) {
+            continue;
+        }
+        // Hatalı yazılmış önek (ör. /-1, /40, /abc) aralığı genişletmesin: o aralık yok sayılır.
+        if (isset($parts[1]) && (!preg_match('/^[0-9]{1,3}$/', $parts[1]) || (int) $parts[1] > $max)) {
+            continue;
+        }
+        $bits = isset($parts[1]) ? (int) $parts[1] : $max;
+        $bytes = intdiv($bits, 8);
+        if (substr($bin, 0, $bytes) !== substr($net, 0, $bytes)) {
+            continue;
+        }
+        $rem = $bits % 8;
+        if ($rem === 0) {
+            return true;
+        }
+        $mask = (0xFF << (8 - $rem)) & 0xFF;
+        if ((ord($bin[$bytes]) & $mask) === (ord($net[$bytes]) & $mask)) {
+            return true;
         }
     }
-    return '';
+    return false;
+}
+
+function ternpass_is_private_ip($ip) {
+    return filter_var($ip, FILTER_VALIDATE_IP) !== false
+        && filter_var($ip, FILTER_VALIDATE_IP, FILTER_FLAG_NO_PRIV_RANGE | FILTER_FLAG_NO_RES_RANGE) === false;
+}
+
+function ternpass_resolve_client_ip($remote, $cfIp, $forwardedFor, $realIp, $trusted) {
+    if (filter_var($remote, FILTER_VALIDATE_IP) === false) {
+        return '';
+    }
+    $cloudflare = ternpass_cloudflare_ranges();
+    $isProxy = function ($ip) use ($cloudflare, $trusted) {
+        return ternpass_is_private_ip($ip) || ternpass_ip_in_ranges($ip, $cloudflare) || ternpass_ip_in_ranges($ip, $trusted);
+    };
+    if (ternpass_ip_in_ranges($remote, $cloudflare)) {
+        return filter_var($cfIp, FILTER_VALIDATE_IP) !== false ? $cfIp : $remote;
+    }
+    if (!ternpass_is_private_ip($remote) && !ternpass_ip_in_ranges($remote, $trusted)) {
+        return $remote;
+    }
+    // Kendi vekilimizden geldi: zincirde vekiller sağa eklenir, istemcinin yazdığı en soldadır.
+    $chain = array_filter(array_map('trim', explode(',', (string) $forwardedFor)));
+    $last = $remote;
+    for ($i = count($chain) - 1; $i >= 0; $i--) {
+        $ip = array_values($chain)[$i];
+        if (filter_var($ip, FILTER_VALIDATE_IP) === false) {
+            break;
+        }
+        if (!$isProxy($ip)) {
+            return $ip;
+        }
+        $last = $ip;
+    }
+    if (ternpass_ip_in_ranges($last, $cloudflare) && filter_var($cfIp, FILTER_VALIDATE_IP) !== false) {
+        return $cfIp;
+    }
+    if (filter_var($realIp, FILTER_VALIDATE_IP) !== false && !$isProxy($realIp)) {
+        return $realIp;
+    }
+    return $remote;
+}
+
+function ternpass_client_ip() {
+    $h = function ($name) {
+        return isset($_SERVER[$name]) ? sanitize_text_field(wp_unslash($_SERVER[$name])) : '';
+    };
+    $trusted = defined('TERNPASS_TRUSTED_PROXIES') ? array_filter(array_map('trim', explode(',', (string) TERNPASS_TRUSTED_PROXIES))) : array();
+    return ternpass_resolve_client_ip($h('REMOTE_ADDR'), $h('HTTP_CF_CONNECTING_IP'), $h('HTTP_X_FORWARDED_FOR'), $h('HTTP_X_REAL_IP'), $trusted);
 }
 
 function ternpass_server_header($name, $max) {
